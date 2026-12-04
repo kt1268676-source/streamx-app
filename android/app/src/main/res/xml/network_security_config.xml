@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  StreamX network security configuration (Phase 17).
+
+  The whole stack is HTTPS-by-design: Supabase (auth/db/RPCs), TMDb
+  metadata, VidSrc embeds and anime HLS resolvers are all https://
+  endpoints. Cleartext (http://) traffic is therefore hard-disabled:
+  * base-config permits TLS only, with the SYSTEM certificate trust
+    anchors — no user-added CAs, no debug overrides.
+  This is enforced at the platform level, not just by convention.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

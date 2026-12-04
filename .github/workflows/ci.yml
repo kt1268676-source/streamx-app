@@ -1,0 +1,87 @@
+# StreamX CI — analyze + test + release build verification (Phase 18).
+# Runs on every push / PR and on demand. The release job produces a signed
+# (debug-key) app-release.apk artifact for verification purposes only —
+# store uploading requires a real keystore and is intentionally out of
+# scope for CI.
+
+name: streamx-ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  quality:
+    name: flutter analyze + flutter test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.0'
+          cache: true
+
+      # .env is a bundled asset (pubspec assets list) and is gitignored.
+      # CI builds with the public placeholder template so analyze/test/
+      # builds always have the asset available.
+      - name: Provision .env placeholder
+        run: test -f .env || cp .env.example .env
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter analyze
+        run: flutter analyze
+
+      - name: flutter test
+        run: flutter test
+
+  release-build:
+    name: release APK build verification
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.0'
+          cache: true
+
+      - name: Provision .env placeholder
+        run: test -f .env || cp .env.example .env
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      # SECURITY (SA-001): CI must never ship a debug-signed "release" APK.
+      - name: Configure release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "ANDROID_KEYSTORE_BASE64 secret missing"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "ANDROID_STORE_PASSWORD secret missing"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release-keystore.jks
+          printf 'storeFile=app/release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "${KEY_ALIAS:-streamx}" "${KEY_PASSWORD:-$STORE_PASSWORD}" > android/key.properties
+
+      - name: flutter build apk --release
+        run: flutter build apk --release
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: streamx-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
