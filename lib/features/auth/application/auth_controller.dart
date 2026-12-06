@@ -7,6 +7,24 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/providers/backend_providers.dart';
 import '../../../repositories/auth_repository.dart';
 import '../domain/user_profile.dart';
+import '../domain/verification_routing.dart';
+
+/// Email that must be verified before the app lets the user in.
+/// Set by the auth layer (never by widgets); the router sends the user
+/// to /verify while it is non-null. Existing/grandfathered accounts and
+/// verified accounts keep it null and continue normally.
+final NotifierProvider<PendingVerificationEmail, String?>
+    pendingVerificationEmailProvider =
+    NotifierProvider<PendingVerificationEmail, String?>(
+  PendingVerificationEmail.new,
+);
+
+class PendingVerificationEmail extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? email) => state = email;
+}
 
 /// Full auth lifecycle state exposed to the UI.
 ///
@@ -80,10 +98,27 @@ class AuthController extends Notifier<AuthStatus> {
   }
 
   Future<AuthStatus> _resolve(AuthState event) async {
+    final AuthRepository auth = ref.read(authRepositoryProvider);
     final Session? session = event.session;
     if (session == null) return const AuthSignedOut();
 
     try {
+      // A freshly signed-in post-migration account must confirm its email
+      // before it is allowed into the app. The server RPC says whether this
+      // account is subject to the rule (grandfathered users are exempt).
+      final bool guard = await auth.isEmailVerificationRequired();
+      if (VerificationRouting.mustVerify(
+        serverGuardRequiresVerification: guard,
+        hasSession: true,
+      )) {
+        ref
+            .read(pendingVerificationEmailProvider.notifier)
+            .set(session.user.email ?? '');
+        await auth.signOut();
+        return const AuthSignedOut();
+      }
+      ref.read(pendingVerificationEmailProvider.notifier).set(null);
+
       return AuthSignedIn(
         profile: await profiles(session),
       );
@@ -116,6 +151,7 @@ class AuthController extends Notifier<AuthStatus> {
   /// Signs the user out; the auth stream flips state to AuthSignedOut and
   /// the router redirects to the auth screen.
   Future<void> signOut() {
+    ref.read(pendingVerificationEmailProvider.notifier).set(null);
     return ref.read(authRepositoryProvider).signOut();
   }
 }
@@ -135,10 +171,24 @@ class AuthSubmitController extends Notifier<AuthSubmitState> {
   }) async {
     state = const AuthSubmitting();
     try {
-      await ref.read(authRepositoryProvider).signInWithPassword(
-            email: email,
-            password: password,
-          );
+      final AuthRepository auth = ref.read(authRepositoryProvider);
+      final AuthResponse response = await auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      final bool guard = await auth.isEmailVerificationRequired();
+      if (VerificationRouting.mustVerify(
+        serverGuardRequiresVerification: guard,
+        hasSession: response.session != null,
+      )) {
+        final String address = response.session?.user.email ?? email;
+        ref.read(pendingVerificationEmailProvider.notifier).set(address);
+        await auth.signOut();
+        state = AuthSubmitSuccess(
+          info: VerificationRouting.messageFor(address),
+        );
+        return true;
+      }
       state = const AuthSubmitSuccess();
       return true;
     } on StateError {
@@ -176,12 +226,12 @@ class AuthSubmitController extends Notifier<AuthSubmitState> {
             },
           );
 
-      // Email confirmation enabled: no session yet.
+      // Email confirmation enabled: no session yet → park the user on
+      // the verify screen instead of dumping them back to sign-in.
       if (response.session == null) {
-        state = const AuthSubmitSuccess(
-          info:
-              'Account created! Check your email inbox for the '
-              'confirmation link, then sign in.',
+        ref.read(pendingVerificationEmailProvider.notifier).set(email);
+        state = AuthSubmitSuccess(
+          info: VerificationRouting.messageFor(email),
         );
       } else {
         state = const AuthSubmitSuccess();
@@ -200,6 +250,33 @@ class AuthSubmitController extends Notifier<AuthSubmitState> {
     } on Object {
       state = const AuthSubmitFailure(
         message: 'Sign up failed. Check your connection and try again.',
+      );
+      return false;
+    }
+  }
+
+  /// Re-sends the signup verification link from the verify screen.
+  Future<bool> resendVerification(String email) async {
+    state = const AuthSubmitting();
+    try {
+      await ref.read(authRepositoryProvider).resendVerificationEmail(email);
+      state = const AuthSubmitSuccess(
+        info: 'Verification link sent again. Check your inbox.',
+      );
+      return true;
+    } on StateError {
+      state = const AuthSubmitFailure(
+        message:
+            'Supabase is not configured yet. Add your project URL and '
+            'anon key to .env first.',
+      );
+      return false;
+    } on AuthException catch (error) {
+      state = AuthSubmitFailure(message: _friendlyAuthMessage(error));
+      return false;
+    } on Object {
+      state = const AuthSubmitFailure(
+        message: 'Could not resend the link. Check your connection and try again.',
       );
       return false;
     }

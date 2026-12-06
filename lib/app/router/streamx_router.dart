@@ -9,6 +9,7 @@ import '../../features/admin/presentation/admin_v2_tools_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/auth/presentation/sign_up_screen.dart';
+import '../../features/auth/presentation/verify_screen.dart';
 import '../../features/details/presentation/details_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/player/presentation/player_screen.dart';
@@ -47,6 +48,7 @@ class StreamXRouter {
   static const String splash = '/splash';
   static const String authRoute = '/auth';
   static const String signUpRoute = '/signup';
+  static const String verifyRoute = '/verify';
   static const String home = '/home';
   static const String search = '/search';
   static const String rewards = '/rewards';
@@ -127,9 +129,19 @@ final Provider<GoRouter> streamXRouterProvider = Provider<GoRouter>((ref) {
       // Session still restoring — keep the current route.
       if (status is AuthUnknown) return null;
 
+      // A gated account stays on /verify until the server guard stops
+      // asking for confirmation (or the user goes back to sign-in).
+      final String? pendingEmail =
+          ref.read(pendingVerificationEmailProvider);
+      final bool inVerify = path == StreamXRouter.verifyRoute;
+      if (pendingEmail != null && !inVerify) return StreamXRouter.verifyRoute;
+      if (pendingEmail == null && inVerify) return StreamXRouter.authRoute;
+
       final bool isAuthed = status is AuthSignedIn;
       final bool inAuthArea =
-          path == StreamXRouter.authRoute || path == StreamXRouter.signUpRoute;
+          path == StreamXRouter.authRoute ||
+          path == StreamXRouter.signUpRoute ||
+          inVerify;
       // Legal documents are public (SA-018).
       final bool isPublic =
           path == StreamXRouter.privacy || path == StreamXRouter.terms;
@@ -150,6 +162,12 @@ final Provider<GoRouter> streamXRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: StreamXRouter.signUpRoute,
         builder: (context, state) => const SignUpScreen(),
+      ),
+      GoRoute(
+        path: StreamXRouter.verifyRoute,
+        builder: (context, state) => VerifyScreen(
+          email: state.uri.queryParameters['email'],
+        ),
       ),
       GoRoute(
         path: StreamXRouter.admin,

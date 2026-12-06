@@ -51,6 +51,24 @@ class AuthRepository {
     );
   }
 
+  /// `true` when this account must confirm its email before it can earn.
+  /// The server-side RPC already handles the dormant flag and the
+  /// grandfather list; a backend hiccup fails open so existing users are
+  /// never locked out by a temporary network error.
+  Future<bool> isEmailVerificationRequired() async {
+    try {
+      final Object? value = await _client.rpc('email_verification_required_for_me');
+      return value == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Re-sends the signup verification link from the verify screen.
+  Future<void> resendVerificationEmail(String email) {
+    return _client.auth.resend(type: OtpType.signup, email: email);
+  }
+
   /// Sends the password-reset email through Supabase Auth.
   Future<void> sendPasswordReset(String email) {
     return _client.auth.resetPasswordForEmail(email);
