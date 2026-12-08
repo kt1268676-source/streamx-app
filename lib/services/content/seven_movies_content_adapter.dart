@@ -1,20 +1,16 @@
+import '../../models/external_content.dart';
 import 'content_source.dart';
 import 'html_content_adapter.dart';
 
-/// 7movies catalog adapter.
-///
-/// UPSTREAM STATUS: `7movies.ac` is reachable and lists titles under
-/// `/movies` (film) and `/tv` (series). Detail/watch pages render their
-/// player client-side; playback is resolved from the watch page by
-/// [HtmlVideoProvider].
 final class SevenMoviesContentAdapter extends HtmlContentAdapter {
   SevenMoviesContentAdapter({
     required super.baseUrl,
     super.httpClient,
-    super.parser,
-  });
-
-  static const String kDefaultBaseUrl = 'https://7movies.ac';
+  }) : super(
+          shelfPaths: {
+            ContentShelf.trending: '/movies/',
+          },
+        );
 
   @override
   String get id => '7movies';
@@ -23,14 +19,9 @@ final class SevenMoviesContentAdapter extends HtmlContentAdapter {
   String get displayName => '7Movies';
 
   @override
-  Map<ContentShelf, String> get shelfPaths => const <ContentShelf, String>{
-    ContentShelf.trending: '/discover',
-    ContentShelf.hollywood: '/movies',
-    ContentShelf.bollywood: '/movies',
-    ContentShelf.series: '/tv',
-    ContentShelf.cdrama: '/tv',
-    ContentShelf.kdrama: '/tv',
-    ContentShelf.anime: '/discover',
-    ContentShelf.donghua: '/discover',
-  };
+  bool get supportsSearch => false;
+
+  Future<List<ExternalContent>> parseCatalog(String html) async {
+    return parser.parseCards(html, sourceId: id, baseUri: Uri.parse(baseUrl));
+  }
 }

@@ -29,7 +29,7 @@ void main() {
   tearDown(() => container.dispose());
 
   group('content source providers', () {
-    test('registry wires the four adapters in preferred order', () {
+    test('registry wires the adapters in preferred order', () {
       final ContentSourceRegistry registry =
           container.read(contentSourceRegistryProvider);
 
@@ -37,7 +37,16 @@ void main() {
       // search and merged rails lead with cards that actually play.
       expect(
         registry.adapters.map((ContentSourceAdapter adapter) => adapter.id),
-        <String>['kisskh', '4movie', 'movieboxonline', '7movies'],
+        <String>[
+          'kisskh',
+          '4movie',
+          'movieboxonline',
+          '7movies',
+          'myanimes',
+          'myasiantv',
+          'cinejoy',
+          'atlantic'
+        ],
       );
       expect(
         registry.adapterFor('4movie'),
@@ -61,7 +70,7 @@ void main() {
         registry.adapters
             .where((ContentSourceAdapter adapter) => adapter.supportsSearch)
             .map((ContentSourceAdapter adapter) => adapter.id),
-        <String>['kisskh', '4movie'],
+        <String>['kisskh', '4movie', 'myanimes'],
       );
     });
   });

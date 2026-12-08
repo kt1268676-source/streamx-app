@@ -6,6 +6,10 @@ import '../../services/content/four_movie_content_adapter.dart';
 import '../../services/content/kisskh_content_adapter.dart';
 import '../../services/content/moviebox_online_content_adapter.dart';
 import '../../services/content/seven_movies_content_adapter.dart';
+import '../../services/content/myanimes_content_adapter.dart';
+import '../../services/content/myasiantv_content_adapter.dart';
+import '../../services/content/cinejoy_content_adapter.dart';
+import '../../services/content/atlantic_content_adapter.dart';
 import '../config/app_env.dart';
 import 'backend_providers.dart';
 
@@ -38,6 +42,26 @@ final Provider<SevenMoviesContentAdapter> sevenMoviesContentAdapterProvider =
   );
 });
 
+final Provider<MyAnimesContentAdapter> myAnimesContentAdapterProvider =
+    Provider<MyAnimesContentAdapter>((ref) {
+  return MyAnimesContentAdapter(baseUrl: 'https://myanimes.in');
+});
+
+final Provider<MyAsianTvContentAdapter> myAsianTvContentAdapterProvider =
+    Provider<MyAsianTvContentAdapter>((ref) {
+  return MyAsianTvContentAdapter(baseUrl: 'https://MyAsianTV.es');
+});
+
+final Provider<CinejoyContentAdapter> cinejoyContentAdapterProvider =
+    Provider<CinejoyContentAdapter>((ref) {
+  return CinejoyContentAdapter(baseUrl: 'https://cinejoy.pk');
+});
+
+final Provider<AtlanticContentAdapter> atlanticContentAdapterProvider =
+    Provider<AtlanticContentAdapter>((ref) {
+  return AtlanticContentAdapter(baseUrl: 'https://atlantic.bz');
+});
+
 /// KissKH catalog adapter (Asian dramas, best-effort scraping).
 final Provider<KissKHContentAdapter> kissKHContentAdapterProvider =
     Provider<KissKHContentAdapter>((ref) {
@@ -58,6 +82,10 @@ final Provider<ContentSourceRegistry> contentSourceRegistryProvider =
       ref.watch(fourMovieContentAdapterProvider),
       ref.watch(movieBoxOnlineContentAdapterProvider),
       ref.watch(sevenMoviesContentAdapterProvider),
+      ref.watch(myAnimesContentAdapterProvider),
+      ref.watch(myAsianTvContentAdapterProvider),
+      ref.watch(cinejoyContentAdapterProvider),
+      ref.watch(atlanticContentAdapterProvider),
     ],
   );
 });
